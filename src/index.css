@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+/* Four-line English handwriting guide (四线三格) */
+.four-line-grid {
+  position: relative;
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to bottom, transparent 19.5%, #93c5fd 19.5%, #93c5fd 20.5%, transparent 20.5%),
+    linear-gradient(to bottom, transparent 44.5%, #fca5a5 44.5%, #fca5a5 45.5%, transparent 45.5%),
+    linear-gradient(to bottom, transparent 69.5%, #f87171 69.5%, #f87171 71%, transparent 71%),
+    linear-gradient(to bottom, transparent 92%, #93c5fd 92%, #93c5fd 93%, transparent 93%);
+}
+
+/* Custom animations */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes popIn {
+  0% { transform: scale(0.85); opacity: 0; }
+  70% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.92); opacity: 0.75; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+
+.animate-float {
+  animation: floatSlow 3.2s ease-in-out infinite;
+}
+
+.animate-pop {
+  animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 1.3s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+@keyframes pokeWobble {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  20% { transform: rotate(-22deg) scale(1.06); }
+  40% { transform: rotate(20deg) scale(1.06); }
+  60% { transform: rotate(-16deg) scale(1.03); }
+  80% { transform: rotate(12deg) scale(1.03); }
+}
+
+.animate-pokeball-wobble {
+  animation: pokeWobble 0.75s ease-in-out infinite;
+}
+
+@keyframes attackLunge {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  35% { transform: translate3d(52px, -28px, 0) scale(1.16) rotate(-6deg); }
+  65% { transform: translate3d(38px, -18px, 0) scale(1.12); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes enemyHit {
+  0%, 100% { transform: translateX(0); filter: brightness(1); }
+  20% { transform: translateX(-14px) rotate(-6deg); filter: brightness(1.9) saturate(1.4); }
+  45% { transform: translateX(14px) rotate(6deg); filter: brightness(0.8); }
+  70% { transform: translateX(-10px) rotate(-4deg); filter: brightness(1.6); }
+}
+
+@keyframes enemyDizzy {
+  0%, 100% { transform: rotate(-6deg) translateY(0px); }
+  50% { transform: rotate(6deg) translateY(4px); }
+}
+
+@keyframes skillBurst {
+  0% { transform: scale(0.35); opacity: 0; }
+  35% { transform: scale(1.15); opacity: 1; }
+  80% { transform: scale(1.02); opacity: 0.95; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+
+.animate-attack-lunge {
+  animation: attackLunge 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-enemy-hit {
+  animation: enemyHit 0.55s ease-in-out;
+}
+
+.animate-enemy-dizzy {
+  animation: enemyDizzy 1.2s ease-in-out infinite;
+}
+
+.animate-skill-burst {
+  animation: skillBurst 0.95s ease-out forwards;
+}
+
+/* Hide scrollbars cleanly on iPad horizontal pills */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
