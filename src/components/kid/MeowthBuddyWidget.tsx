@@ -4,6 +4,7 @@ import {
   getMeowthClip,
   matchOfflineMeowthReply,
   MEOWTH_AI_SYSTEM_PROMPT,
+  MEOWTH_AI_SYSTEM_PROMPT_EN,
   MEOWTH_QUICK_TOPICS,
   MeowthVoiceClip,
   MeowthVoiceStyle,
@@ -38,6 +39,7 @@ interface BuddyMsg {
   id: string;
   role: 'meowth' | 'user';
   text: string;
+  textEn?: string;
   audioId?: string;
   englishDemo?: MeowthVoiceClip['englishDemo'];
   quiz?: MeowthVoiceClip['quiz'];
@@ -45,9 +47,9 @@ interface BuddyMsg {
 }
 
 const VOICE_STYLE_OPTIONS: { id: MeowthVoiceStyle; label: string; hint: string }[] = [
-  { id: 'yunxia', label: '🐱 动画可爱喵（推荐）', hint: '软萌灵动零机械感' },
-  { id: 'tw', label: '🧋 甜美台湾腔喵', hint: '自然柔和台湾国语' },
-  { id: 'xiaoyi', label: '✨ 俏皮元气小喵', hint: '活泼可爱小精灵声线' },
+  { id: 'en', label: '🇺🇸 英语可爱喵（推荐）', hint: '俏皮纯正英语+Meow!' },
+  { id: 'yunxia', label: '🐱 中文可爱喵', hint: '软萌童声句句带喵' },
+  { id: 'tw', label: '🧋 甜美台湾腔喵', hint: '柔和台湾国语' },
 ];
 
 export const MeowthBuddyWidget: React.FC<Props> = ({
@@ -58,7 +60,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'offline' | 'ai'>('offline');
-  const [voiceStyle, setVoiceStyle] = useState<MeowthVoiceStyle>('yunxia');
+  const [voiceStyle, setVoiceStyle] = useState<MeowthVoiceStyle>('en');
   const [messages, setMessages] = useState<BuddyMsg[]>(() => {
     const welcome = getMeowthClip('mw_hi_1');
     return [
@@ -66,6 +68,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
         id: 'init-1',
         role: 'meowth',
         text: welcome.textCn,
+        textEn: welcome.textEn,
         audioId: welcome.id,
       },
     ];
@@ -76,12 +79,14 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
   const [speakingNow, setSpeakingNow] = useState(false);
   const [micNote, setMicNote] = useState('');
   const [hasGreeted, setHasGreeted] = useState(false);
-  const [lastMeowthAudio, setLastMeowthAudio] = useState<{ audioId?: string; text: string }>({
+  const [lastMeowthAudio, setLastMeowthAudio] = useState<{ audioId?: string; text: string; textEn?: string }>({
     audioId: 'mw_hi_1',
     text: getMeowthClip('mw_hi_1').textCn,
+    textEn: getMeowthClip('mw_hi_1').textEn,
   });
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
+  const speakSeqRef = useRef(0);
   const meowthSpecies = getPokemonById('meowth');
 
   useEffect(() => {
@@ -94,7 +99,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
     if (open && !hasGreeted) {
       setHasGreeted(true);
       const welcome = getMeowthClip('mw_hi_1');
-      playMeowthVoice(welcome.id, voiceStyle, welcome.textCn);
+      speakBubble(welcome.id, voiceStyle === 'en' ? welcome.textEn : welcome.textCn, undefined, welcome.textEn);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -110,23 +115,33 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
 
   const proTtsReady = supportsExpressiveMeowthTTS(aiSettings);
 
-  const speakBubble = (audioId: string | undefined, text: string, styleOverride?: MeowthVoiceStyle) => {
+  const speakBubble = (
+    audioId: string | undefined,
+    text: string,
+    styleOverride?: MeowthVoiceStyle,
+    textEn?: string
+  ) => {
     const st = styleOverride || voiceStyle;
+    const seq = ++speakSeqRef.current;
     unlockAudioEngine();
-    setLastMeowthAudio({ audioId, text });
+    setLastMeowthAudio({ audioId, text, textEn });
     setSpeakingNow(true);
+    const finish = () => {
+      if (speakSeqRef.current === seq) setSpeakingNow(false);
+    };
+    const spokenText = st === 'en' && textEn ? textEn : text;
     if (audioId) {
-      playMeowthVoice(audioId, st, text).finally(() => setSpeakingNow(false));
+      playMeowthVoice(audioId, st, spokenText).finally(finish);
       return;
     }
     if (proTtsReady) {
-      synthesizeExpressiveMeowthAudio(aiSettings, text)
+      synthesizeExpressiveMeowthAudio(aiSettings, spokenText)
         .then((buf) => playAudioArrayBuffer(buf))
-        .catch(() => speakMeowthText(text, st))
-        .finally(() => setSpeakingNow(false));
+        .catch(() => speakMeowthText(spokenText, st))
+        .finally(finish);
       return;
     }
-    speakMeowthText(text, st).finally(() => setSpeakingNow(false));
+    speakMeowthText(spokenText, st).finally(finish);
   };
 
   const pushClipReply = (clip: MeowthVoiceClip, userText?: string) => {
@@ -139,13 +154,14 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
         id: `m-${Date.now()}-${Math.random()}`,
         role: 'meowth',
         text: clip.textCn,
+        textEn: clip.textEn,
         audioId: clip.id,
         englishDemo: clip.englishDemo,
         quiz: clip.quiz,
       });
       return next;
     });
-    speakBubble(clip.id, clip.textCn);
+    speakBubble(clip.id, clip.textCn, undefined, clip.textEn);
   };
 
   const handlePoke3DMeowth = () => {
@@ -156,18 +172,19 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
 
   const handleQuickTopic = (topic: (typeof MEOWTH_QUICK_TOPICS)[number]) => {
     playSfx('click');
+    const userSay = voiceStyle === 'en' ? topic.userSayEn : topic.userSayCn;
     if (mode === 'ai' && aiSettings.apiKey.trim()) {
-      handleSend(topic.userSay);
+      handleSend(userSay);
       return;
     }
     if (topic.clipId === 'random_quiz') {
       const quizIds = ['mw_st_4', 'mw_st_5', 'mw_st_6'];
       const clip = getMeowthClip(quizIds[Math.floor(Math.random() * quizIds.length)]);
-      pushClipReply(clip, topic.userSay);
+      pushClipReply(clip, userSay);
       return;
     }
     const clip = getMeowthClip(topic.clipId);
-    pushClipReply(clip, topic.userSay);
+    pushClipReply(clip, userSay);
   };
 
   const handleQuizPick = (msgId: string, optionLabel: string, isCorrect: boolean) => {
@@ -207,7 +224,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
       const apiMsgs: ChatMessage[] = [
         {
           role: 'system',
-          content: `${MEOWTH_AI_SYSTEM_PROMPT}\n当前正在陪伴的6岁小女孩昵称叫「${kidName}」。`,
+          content: `${voiceStyle === 'en' ? MEOWTH_AI_SYSTEM_PROMPT_EN : MEOWTH_AI_SYSTEM_PROMPT}\n当前正在陪伴的6岁小女孩昵称叫「${kidName}」。`,
         },
         ...nextMsgs.slice(-8).map((m) => ({
           role: (m.role === 'meowth' ? 'assistant' : 'user') as 'assistant' | 'user',
@@ -249,7 +266,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
     try {
       stopAllAudio();
       const rec = new SpeechRec();
-      rec.lang = 'zh-CN';
+      rec.lang = voiceStyle === 'en' ? 'en-US' : 'zh-CN';
       rec.interimResults = false;
       setListening(true);
       rec.onresult = (event: any) => {
@@ -273,7 +290,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
 
   const handleStyleSwitch = (nextStyle: MeowthVoiceStyle) => {
     setVoiceStyle(nextStyle);
-    speakBubble(lastMeowthAudio.audioId, lastMeowthAudio.text, nextStyle);
+    speakBubble(lastMeowthAudio.audioId, lastMeowthAudio.text, nextStyle, lastMeowthAudio.textEn);
   };
 
   return (
@@ -286,7 +303,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
             setOpen(true);
             setHasGreeted(true);
             const welcome = getMeowthClip('mw_hi_1');
-            speakBubble(welcome.id, welcome.textCn);
+            speakBubble(welcome.id, welcome.textCn, undefined, welcome.textEn);
           }}
           aria-label="打开喵喵陪读助手"
           className="fixed bottom-4 right-4 z-40 group flex items-center gap-2 pl-2 pr-4 py-2 rounded-full bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 font-black shadow-2xl border-2 border-white hover:scale-105 active:scale-95 transition"
@@ -303,7 +320,7 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
               <span>🪙 喵喵陪读</span>
             </div>
             <div className="text-[10px] font-bold text-amber-950/80">
-              超萌动画声线 · 点我聊
+              英语/中文双语喵 · 点我聊
             </div>
           </div>
         </button>
@@ -419,15 +436,24 @@ export const MeowthBuddyWidget: React.FC<Props> = ({
                         : 'bg-white text-slate-900 border border-amber-200 rounded-tl-sm'
                     }`}
                   >
-                    <div className="whitespace-pre-line font-medium">{m.text}</div>
+                    {m.role === 'meowth' && voiceStyle === 'en' && m.textEn ? (
+                      <div className="space-y-1">
+                        <div className="font-extrabold text-slate-900">{m.textEn}</div>
+                        <div className="text-xs text-slate-500">{m.text}</div>
+                      </div>
+                    ) : (
+                      <div className="whitespace-pre-line font-medium">{m.text}</div>
+                    )}
 
                     {m.role === 'meowth' && (
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         <button
-                          onClick={() => speakBubble(m.audioId, m.text)}
+                          onClick={() =>
+                            speakBubble(m.audioId, voiceStyle === 'en' && m.textEn ? m.textEn : m.text)
+                          }
                           className="px-2.5 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold flex items-center gap-1 shadow-xs"
                         >
-                          <Volume2 className="w-3.5 h-3.5" /> 再听喵喵说
+                          <Volume2 className="w-3.5 h-3.5" /> {voiceStyle === 'en' ? '再听英语喵喵说' : '再听喵喵说'}
                         </button>
                       </div>
                     )}

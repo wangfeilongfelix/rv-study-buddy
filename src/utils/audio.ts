@@ -12,6 +12,7 @@ export function assetUrl(pathFromRoot: string): string {
 let currentAudio: HTMLAudioElement | null = null;
 let currentBufferSource: AudioBufferSourceNode | null = null;
 let audioCtx: AudioContext | null = null;
+let playGeneration = 0;
 const decodedAudioCache = new Map<string, AudioBuffer>();
 
 function getAudioContext(): AudioContext | null {
@@ -29,6 +30,31 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
+function stopActivePlaybackOnly() {
+  if (currentBufferSource) {
+    try {
+      currentBufferSource.onended = null;
+      currentBufferSource.stop();
+      currentBufferSource.disconnect();
+    } catch {}
+    currentBufferSource = null;
+  }
+  if (currentAudio) {
+    try {
+      currentAudio.onended = null;
+      currentAudio.onerror = null;
+      currentAudio.pause();
+      currentAudio.currentTime = 0;
+    } catch {}
+    currentAudio = null;
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+  }
+}
+
 export function unlockAudioEngine() {
   const ctx = getAudioContext();
   if (ctx && ctx.state === 'suspended') {
@@ -37,12 +63,16 @@ export function unlockAudioEngine() {
 }
 
 export async function playAudioArrayBuffer(arrayBuf: ArrayBuffer): Promise<void> {
-  stopAllAudio();
+  const token = ++playGeneration;
+  stopActivePlaybackOnly();
   const ctx = getAudioContext();
   if (ctx) {
     try {
       if (ctx.state === 'suspended') await ctx.resume();
+      if (token !== playGeneration) return;
       const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      if (token !== playGeneration) return;
+      stopActivePlaybackOnly();
       return await new Promise<void>((resolve) => {
         const source = ctx.createBufferSource();
         source.buffer = decoded;
@@ -60,10 +90,12 @@ export async function playAudioArrayBuffer(arrayBuf: ArrayBuffer): Promise<void>
         source.start(0);
       });
     } catch {
-      // Fall through to Blob URL Audio fallback
+      if (token !== playGeneration) return;
     }
   }
+  if (token !== playGeneration) return;
   return new Promise<void>((resolve) => {
+    stopActivePlaybackOnly();
     const blob = new Blob([arrayBuf]);
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
@@ -80,26 +112,8 @@ export async function playAudioArrayBuffer(arrayBuf: ArrayBuffer): Promise<void>
 }
 
 export function stopAllAudio() {
-  if (currentBufferSource) {
-    try {
-      currentBufferSource.onended = null;
-      currentBufferSource.stop();
-      currentBufferSource.disconnect();
-    } catch {}
-    currentBufferSource = null;
-  }
-  if (currentAudio) {
-    try {
-      currentAudio.pause();
-      currentAudio.currentTime = 0;
-    } catch {}
-    currentAudio = null;
-  }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {}
-  }
+  playGeneration++;
+  stopActivePlaybackOnly();
 }
 
 export function playSfx(type: 'click' | 'success' | 'oops' | 'fanfare' | 'attack') {
@@ -196,24 +210,30 @@ export interface PlayClipOptions {
 
 export async function playAudioClip(audioId: string, opts: PlayClipOptions = {}): Promise<void> {
   const { rate = 1.0, fallbackText, fallbackLang = 'en-US' } = opts;
-  stopAllAudio();
+  const token = ++playGeneration;
+  stopActivePlaybackOnly();
   const url = assetUrl(`audio/${audioId}.mp3`);
 
-  // Fast, 206-proof Web Audio playback when AudioContext is available
+  // Fast, 206-proof Web Audio playback with strict token guard (zero overlap on rapid taps!)
   const ctx = getAudioContext();
   if (ctx) {
     try {
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
+      if (token !== playGeneration) return;
       let buf = decodedAudioCache.get(audioId);
       if (!buf) {
         const resp = await fetch(url);
+        if (token !== playGeneration) return;
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const arrayBuf = await resp.arrayBuffer();
+        if (token !== playGeneration) return;
         buf = await ctx.decodeAudioData(arrayBuf.slice(0));
         decodedAudioCache.set(audioId, buf);
       }
+      if (token !== playGeneration) return;
+      stopActivePlaybackOnly();
       return await new Promise<void>((resolve) => {
         const source = ctx.createBufferSource();
         source.buffer = buf!;
@@ -232,11 +252,13 @@ export async function playAudioClip(audioId: string, opts: PlayClipOptions = {})
         source.start(0);
       });
     } catch {
-      // Fall through cleanly to HTMLAudioElement
+      if (token !== playGeneration) return;
     }
   }
 
+  if (token !== playGeneration) return;
   return new Promise((resolve) => {
+    stopActivePlaybackOnly();
     const audio = new Audio(url);
     audio.playbackRate = rate;
     (audio as any).preservesPitch = true;
@@ -246,12 +268,17 @@ export async function playAudioClip(audioId: string, opts: PlayClipOptions = {})
     const done = () => {
       if (!finished) {
         finished = true;
+        if (currentAudio === audio) currentAudio = null;
         resolve();
       }
     };
 
     audio.onended = done;
     audio.onerror = () => {
+      if (token !== playGeneration) {
+        done();
+        return;
+      }
       if (fallbackText) {
         speakText(fallbackText, fallbackLang, rate * 0.92).then(done);
       } else {
@@ -260,6 +287,10 @@ export async function playAudioClip(audioId: string, opts: PlayClipOptions = {})
     };
 
     audio.play().catch(() => {
+      if (token !== playGeneration) {
+        done();
+        return;
+      }
       if (fallbackText) {
         speakText(fallbackText, fallbackLang, rate * 0.92).then(done);
       } else {
@@ -296,32 +327,38 @@ export function playPinyinAudio(audioId: string, fallbackChar?: string): Promise
   });
 }
 
-// 超可爱自然喵喵配音播放器：零机械变声！直接原速播放 3 组自然真人感神经网络配音（动画可爱男童云夏 / 温柔台湾腔晓臻 / 活泼元气晓伊）
+// 超可爱自然喵喵配音播放器：零机械变声 + 严格抢占防重叠！默认英语可爱喵（en-US-AnaNeural），支持一键切中文可爱喵/台湾腔喵
 export async function playMeowthVoice(
   audioId: string,
-  style: 'yunxia' | 'tw' | 'xiaoyi' = 'yunxia',
+  style: 'en' | 'yunxia' | 'tw' = 'en',
   fallbackText?: string
 ): Promise<void> {
-  stopAllAudio();
-  const suffix = style === 'tw' ? '_tw' : style === 'xiaoyi' ? '_xy' : '';
+  const token = ++playGeneration;
+  stopActivePlaybackOnly();
+  const suffix = style === 'en' ? '_en' : style === 'tw' ? '_tw' : '';
   const clipKey = `${audioId}${suffix}`;
   const url = assetUrl(`audio/${clipKey}.mp3`);
 
-  // Path 1 (Preferred): Web Audio API pure 1.0x clean playback (ZERO distortion, ZERO 206 issues)
+  // Path 1 (Preferred): Web Audio API pure 1.0x clean playback with strict token guard
   const ctx = getAudioContext();
   if (ctx) {
     try {
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
+      if (token !== playGeneration) return;
       let buf = decodedAudioCache.get(clipKey);
       if (!buf) {
         const resp = await fetch(url);
+        if (token !== playGeneration) return;
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const arrayBuf = await resp.arrayBuffer();
+        if (token !== playGeneration) return;
         buf = await ctx.decodeAudioData(arrayBuf.slice(0));
         decodedAudioCache.set(clipKey, buf);
       }
+      if (token !== playGeneration) return;
+      stopActivePlaybackOnly();
 
       return await new Promise<void>((resolve) => {
         const source = ctx.createBufferSource();
@@ -345,12 +382,13 @@ export async function playMeowthVoice(
         source.start(0);
       });
     } catch {
-      // Fall through cleanly to HTMLAudioElement / SpeechSynthesis
+      if (token !== playGeneration) return;
     }
   }
 
-  // Path 2: HTMLAudioElement pure 1.0x fallback
+  if (token !== playGeneration) return;
   return new Promise((resolve) => {
+    stopActivePlaybackOnly();
     const audio = new Audio(url);
     currentAudio = audio;
 
@@ -365,6 +403,10 @@ export async function playMeowthVoice(
 
     audio.onended = finish;
     audio.onerror = () => {
+      if (token !== playGeneration) {
+        finish();
+        return;
+      }
       if (fallbackText) {
         speakMeowthText(fallbackText, style).finally(finish);
       } else {
@@ -373,6 +415,10 @@ export async function playMeowthVoice(
     };
 
     audio.play().catch(() => {
+      if (token !== playGeneration) {
+        finish();
+        return;
+      }
       if (fallbackText) {
         speakMeowthText(fallbackText, style).finally(finish);
       } else {
@@ -384,7 +430,7 @@ export async function playMeowthVoice(
 
 export function speakMeowthText(
   text: string,
-  style: 'yunxia' | 'tw' | 'xiaoyi' = 'yunxia'
+  style: 'en' | 'yunxia' | 'tw' = 'en'
 ): Promise<void> {
   stopAllAudio();
   return new Promise((resolve) => {
@@ -398,13 +444,16 @@ export function speakMeowthText(
       return;
     }
     const utter = new SpeechSynthesisUtterance(cleanText);
-    utter.lang = style === 'tw' ? 'zh-TW' : 'zh-CN';
-    utter.rate = 1.05;
+    utter.lang = style === 'en' ? 'en-US' : style === 'tw' ? 'zh-TW' : 'zh-CN';
+    utter.rate = style === 'en' ? 0.96 : 1.04;
     utter.pitch = 1.15;
 
     const voices = window.speechSynthesis.getVoices();
     const chosen =
-      style === 'tw'
+      style === 'en'
+        ? voices.find((v) => /ana|samantha|ava|emma|jenny/i.test(v.name)) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith('en'))
+        : style === 'tw'
         ? voices.find((v) => v.lang.toLowerCase().startsWith('zh-tw')) ||
           voices.find((v) => v.lang.toLowerCase().startsWith('zh'))
         : voices.find((v) => /yunxia|xiaoyi|tingting|meijia/i.test(v.name)) ||
@@ -453,8 +502,13 @@ export function playPokemonAnimeVoice(pokemonId: string, kind: 'tap' | 'skill' |
       }
     }
     if (!file) return;
+    stopAllAudio();
     const sfx = new Audio(assetUrl(`audio/sfx/${file}.mp3`));
     sfx.volume = 0.85;
+    currentAudio = sfx;
+    sfx.onended = () => {
+      if (currentAudio === sfx) currentAudio = null;
+    };
     sfx.play().catch(() => {});
   } catch {}
 }
@@ -490,7 +544,7 @@ export async function precacheAllOfflineAudio(
     if (!total) return { ok: true, cached: 0, total: 0 };
 
     const cacheAvailable = typeof caches !== 'undefined';
-    const cache = cacheAvailable ? await caches.open('starroad-audio-v2') : null;
+    const cache = cacheAvailable ? await caches.open('starroad-audio-v3') : null;
 
     let done = 0;
     const batchSize = 10;

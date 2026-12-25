@@ -1,5 +1,5 @@
-const APP_CACHE = 'starroad-app-v13';
-const AUDIO_CACHE = 'starroad-audio-v2';
+const APP_CACHE = 'starroad-app-v14';
+const AUDIO_CACHE = 'starroad-audio-v3';
 
 const BASE_URL = new URL('./', self.location.href);
 const BASE_PATH = BASE_URL.pathname;

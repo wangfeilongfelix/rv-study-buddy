@@ -33,11 +33,11 @@ const PINYIN_ITEMS = [
   ['py_wh_yi', '衣'], ['py_wh_wu', '乌'], ['py_wh_yu', '迂'],
   ['py_wh_ye', '耶'], ['py_wh_yue', '约'], ['py_wh_yuan', '冤'],
   ['py_wh_yin', '因'], ['py_wh_yun', '晕'], ['py_wh_ying', '英'],
-  // Tone chants
-  ['py_tone_1', '一声平，汽车平平开。八，妈妈，房车。'],
-  ['py_tone_2', '二声扬，汽车爬山坡。拔，小鱼，房子。'],
-  ['py_tone_3', '三声拐弯，下坡再上坡。小马，喝水，小朋友。'],
-  ['py_tone_4', '四声降，汽车滑滑梯。爸爸，大树，小兔子。'],
+  // Tone chants (warm lively kindergarten teacher cadence!)
+  ['py_tone_1', '一声平，房车平平开呀！八，妈妈，房车！'],
+  ['py_tone_2', '二声扬，汽车爬山坡呀！拔，小鱼，房子！'],
+  ['py_tone_3', '三声拐弯，下坡再上坡呀！小马，喝水，小朋友！'],
+  ['py_tone_4', '四声降，汽车滑滑梯下去呀！爸爸，大树，小兔子！'],
 ];
 
 const UI_PROMPTS = [
@@ -76,14 +76,15 @@ function extractMatches(filePath, regex) {
 
 const tasks = [];
 
-// 1. Pinyin symbols & tone chants
+// 1. Pinyin symbols & tone chants (warm expressive kindergarten-teacher Xiaoyi voice, ZERO sluggish robotic tone!)
 for (const [id, text] of PINYIN_ITEMS) {
-  tasks.push({ id, text, voice: 'zh-CN-XiaoxiaoNeural', rate: '-12%' });
+  const isChant = id.startsWith('py_tone_');
+  tasks.push({ id, text, voice: 'zh-CN-XiaoyiNeural', rate: isChant ? '+0%' : '-2%' });
 }
 
 // 2. UI prompts
 for (const [id, text] of UI_PROMPTS) {
-  tasks.push({ id, text, voice: 'zh-CN-XiaoyiNeural', rate: '-5%' });
+  tasks.push({ id, text, voice: 'zh-CN-XiaoyiNeural', rate: '+0%' });
 }
 
 // 3. Pinyin blends from src/data/pinyin.ts
@@ -102,8 +103,8 @@ while ((bm = blendBlockRegex.exec(pinyinSrc)) !== null) {
       tasks.push({
         id: `py_bl_${syl}_${idx + 1}`,
         text: `${cm[1]}，${wm[1]}`,
-        voice: 'zh-CN-XiaoxiaoNeural',
-        rate: '-10%',
+        voice: 'zh-CN-XiaoyiNeural',
+        rate: '+0%',
       });
     }
   });
@@ -181,12 +182,18 @@ while ((pm = pokeEntryRegex.exec(pokeSrc)) !== null) {
   });
 }
 
-// 9. Cute Natural Meowth Study Buddy Clips (3 genuine zero-robotic voices: Yunxia Cute / Taiwan HsiaoChen / Lively Xiaoyi!)
+// 9. Cute Natural Meowth Study Buddy Clips (Default English AnaNeural + Chinese Yunxia + Taiwan HsiaoChen!)
 const meowthSrc = fs.readFileSync(path.join(rootDir, 'src', 'data', 'meowthBuddy.ts'), 'utf-8');
-const meowthRegex = /id:\s*'(mw_[^']+)'[\s\S]*?ttsCn:\s*'([^']+)'[\s\S]*?ttsTw:\s*'([^']+)'/g;
+const meowthRegex = /id:\s*'(mw_[^']+)'[\s\S]*?textEn:\s*'([^']+)'[\s\S]*?ttsCn:\s*'([^']+)'[\s\S]*?ttsTw:\s*'([^']+)'/g;
 let mm;
 while ((mm = meowthRegex.exec(meowthSrc)) !== null) {
-  const [, id, ttsCn, ttsTw] = mm;
+  const [, id, textEn, ttsCn, ttsTw] = mm;
+  tasks.push({
+    id: `${id}_en`,
+    text: textEn,
+    voice: 'en-US-AnaNeural',
+    rate: '+2%',
+  });
   tasks.push({
     id,
     text: ttsCn,
@@ -198,13 +205,6 @@ while ((mm = meowthRegex.exec(meowthSrc)) !== null) {
     id: `${id}_tw`,
     text: ttsTw,
     voice: 'zh-TW-HsiaoChenNeural',
-    rate: '+5%',
-    pitch: '+4Hz',
-  });
-  tasks.push({
-    id: `${id}_xy`,
-    text: ttsCn,
-    voice: 'zh-CN-XiaoyiNeural',
     rate: '+5%',
     pitch: '+4Hz',
   });
