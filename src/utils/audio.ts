@@ -544,7 +544,7 @@ export async function precacheAllOfflineAudio(
     if (!total) return { ok: true, cached: 0, total: 0 };
 
     const cacheAvailable = typeof caches !== 'undefined';
-    const cache = cacheAvailable ? await caches.open('starroad-audio-v3') : null;
+    const cache = cacheAvailable ? await caches.open('starroad-audio-v4') : null;
 
     let done = 0;
     const batchSize = 10;
