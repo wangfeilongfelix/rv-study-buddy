@@ -191,11 +191,11 @@ export const SettingsPanel: React.FC<Props> = ({
         <div className="bg-white/80 rounded-2xl p-4 border border-emerald-200 text-xs text-slate-700 space-y-1.5">
           <div className="font-extrabold text-emerald-950 flex items-center gap-1.5 text-sm">
             <Smartphone className="w-4 h-4 text-emerald-600" />
-            iPad 变成独立 App 的 3 步方法：
+            iPad 断网也能打开的正确 3 步顺序（非常重要！）：
           </div>
-          <div>1. 用 iPad 自带的 <strong>Safari 浏览器</strong>打开本网址；</div>
-          <div>2. 点击上方「一键下载全部离线语音包」等待 100% 完成；</div>
-          <div>3. 点 Safari 顶部或底部的 <strong>分享按钮（方块带向上箭头）→ 添加到主屏幕</strong>，以后断网也能像原生 App 一样秒开！</div>
+          <div>1. 先用 iPad 的 <strong>Safari</strong> 打开本网址，点 <strong>分享（方块带向上箭头）→ 添加到主屏幕</strong>；</div>
+          <div>2. <strong>从 iPad 桌面点开刚添加的「星途伴学」图标</strong>（注意：不要在 Safari 里点缓存，因为苹果把桌面图标和 Safari 缓存分开存！）；</div>
+          <div>3. 在桌面打开的 App 里点 <strong>「一键缓存离线语音与 3D 包」</strong>等到 100%，之后关掉 Wi-Fi / 开飞行模式也能秒开畅玩！</div>
         </div>
       </div>
 

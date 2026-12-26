@@ -545,6 +545,37 @@ export async function precacheAllOfflineAudio(
 
     const cacheAvailable = typeof caches !== 'undefined';
     const cache = cacheAvailable ? await caches.open('starroad-audio-v4') : null;
+    const appCache = cacheAvailable ? await caches.open('starroad-app-v16') : null;
+
+    // Also explicitly cache the app shell + current hashed JS/CSS bundles so iPad opens 100% offline even on first visit!
+    if (appCache) {
+      const shellUrls = new Set<string>([
+        assetUrl('./'),
+        assetUrl('index.html'),
+        assetUrl('manifest.json'),
+        assetUrl('icon.svg'),
+        assetUrl('icon-192.png'),
+        assetUrl('icon-512.png'),
+      ]);
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('script[src], link[rel="stylesheet"][href]').forEach((el) => {
+          const raw = el.getAttribute('src') || el.getAttribute('href');
+          if (raw) {
+            try {
+              shellUrls.add(new URL(raw, document.baseURI).href);
+            } catch {}
+          }
+        });
+      }
+      await Promise.all(
+        [...shellUrls].map(async (u) => {
+          try {
+            const resp = await fetch(u);
+            if (resp.ok) await appCache.put(u, resp);
+          } catch {}
+        })
+      );
+    }
 
     let done = 0;
     const batchSize = 10;
