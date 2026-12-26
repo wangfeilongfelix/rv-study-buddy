@@ -544,7 +544,7 @@ export async function precacheAllOfflineAudio(
     if (!total) return { ok: true, cached: 0, total: 0 };
 
     const cacheAvailable = typeof caches !== 'undefined';
-    const cache = cacheAvailable ? await caches.open('starroad-audio-v4') : null;
+    const cache = cacheAvailable ? await caches.open('starroad-audio-v5') : null;
     const appCache = cacheAvailable ? await caches.open('starroad-app-v16') : null;
 
     // Also explicitly cache the app shell + current hashed JS/CSS bundles so iPad opens 100% offline even on first visit!
