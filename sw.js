@@ -1,5 +1,5 @@
-const APP_CACHE = 'starroad-app-v15';
-const AUDIO_CACHE = 'starroad-audio-v4';
+const APP_CACHE = 'starroad-app-v16';
+const AUDIO_CACHE = 'starroad-audio-v5';
 
 const BASE_URL = new URL('./', self.location.href);
 const BASE_PATH = BASE_URL.pathname;
@@ -16,7 +16,23 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(APP_CACHE).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches.open(APP_CACHE).then(async (cache) => {
+      await cache.addAll(APP_SHELL).catch(() => {});
+      // Also parse index.html right during install so hashed JS/CSS bundles are cached BEFORE first offline launch!
+      try {
+        const res = await fetch(relUrl('./index.html'), { cache: 'no-store' });
+        if (res && res.ok) {
+          await cache.put(relUrl('./index.html'), res.clone());
+          await cache.put(relUrl('./'), res.clone());
+          const html = await res.text();
+          const assetMatches = [...html.matchAll(/(?:src|href)=["'](\.?\/?assets\/[^"']+)["']/g)];
+          const assetUrls = assetMatches.map((m) => relUrl(m[1]));
+          if (assetUrls.length) {
+            await cache.addAll(assetUrls).catch(() => {});
+          }
+        }
+      } catch {}
+    })
   );
   self.skipWaiting();
 });
@@ -58,7 +74,6 @@ self.addEventListener('fetch', (event) => {
   if (relPath.startsWith('api/')) return;
 
   // Audio, 3D GLB models, Draco WASM & 3D thumbnails: cache-first for zero-latency offline playback
-  // (Keep manifest.json files network-first so updated offline packs are always discovered!)
   if (
     !relPath.endsWith('manifest.json') &&
     (relPath.startsWith('audio/') ||
@@ -86,23 +101,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Built static assets: cache-first
+  // Built static JS/CSS assets: cache-first across all caches
   if (relPath.startsWith('assets/')) {
     event.respondWith(
       caches.open(APP_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
+        const cached = (await cache.match(request)) || (await caches.match(request));
         if (cached) return cached;
-        const response = await fetch(request);
-        if (response && response.status === 200) {
-          cache.put(request, response.clone()).catch(() => {});
+        try {
+          const response = await fetch(request);
+          if (response && response.status === 200) {
+            cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        } catch {
+          return new Response('', { status: 503 });
         }
-        return response;
       })
     );
     return;
   }
 
-  // HTML navigation & other static files: network-first with cache fallback
+  // HTML navigation & other static files: fast network-first with rock-solid offline fallback
   event.respondWith(
     fetch(request)
       .then((response) => {
@@ -113,10 +132,14 @@ self.addEventListener('fetch', (event) => {
         return response;
       })
       .catch(async () => {
-        const cached = await caches.match(request);
+        const cached = await caches.match(request, { ignoreSearch: true });
         if (cached) return cached;
-        if (request.mode === 'navigate') {
-          return caches.match(relUrl('./index.html'));
+        if (request.mode === 'navigate' || relPath === '' || relPath === 'index.html') {
+          return (
+            (await caches.match(relUrl('./index.html'), { ignoreSearch: true })) ||
+            (await caches.match(relUrl('./'), { ignoreSearch: true })) ||
+            new Response('Offline', { status: 503 })
+          );
         }
         return new Response('Offline', { status: 503 });
       })
